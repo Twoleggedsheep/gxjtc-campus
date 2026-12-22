@@ -3,6 +3,7 @@ package com.campus.schedule
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -76,9 +77,11 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,6 +114,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.campus.schedule.core.AppUpdater
 import com.campus.schedule.core.CampusImporters
 import com.campus.schedule.core.CampusStore
 import com.campus.schedule.core.CourseBean
@@ -670,6 +674,11 @@ fun CampusApp(viewModel: CampusViewModel) {
                     onPinNextClassWidget = { pinWidget("下一节") { CampusWidgetUpdater.requestPinNextClassWidget(context) } },
                     onRecordPowerManual = { v, u, r -> viewModel.recordPowerReading(v, u, r) },
                     onClearCookies = { confirmClear = true },
+                    onCheckUpdate = {
+                        crispTick()
+                        if (state.update.available != null) viewModel.openUpdateDialog()
+                        else viewModel.checkAppUpdate(manual = true)
+                    },
                 )
             }
         }
@@ -693,6 +702,132 @@ fun CampusApp(viewModel: CampusViewModel) {
     }
     val canReview = !showAddDialog && !showBackupDialog && !showSettingsDialog &&
         !confirmClear && !confirmUndo && editingCourse == null && inspectingCourse == null
+
+    fun launchApkInstall(apkFile: java.io.File) {
+        if (!apkFile.isFile) {
+            Toast.makeText(context, "安装包缓存已清理，请重新下载", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!AppUpdater.canRequestPackageInstalls(context)) {
+            Toast.makeText(context, "请先允许 Campus 安装应用更新，授权后返回点击「立即安装」", Toast.LENGTH_LONG).show()
+            runCatching { context.startActivity(AppUpdater.buildInstallPermissionIntent(context)) }
+                .onFailure { Toast.makeText(context, "无法打开安装权限设置，请在系统设置中开启", Toast.LENGTH_LONG).show() }
+            return
+        }
+        runCatching { context.startActivity(AppUpdater.buildInstallApkIntent(context, apkFile)) }
+            .onFailure { Toast.makeText(context, "无法启动安装程序，请改用浏览器下载安装", Toast.LENGTH_LONG).show() }
+    }
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val upd = state.update
+    val updateRelease = upd.available
+    if (upd.showDialog && updateRelease != null &&
+        (upd.isManualDialog || upd.downloading || (canReview && state.semesterSwitch == null && state.review == null))
+    ) {
+        val readyFile = upd.readyApkPath?.let { java.io.File(it) }?.takeIf { it.isFile }
+        val sizeText = AppUpdater.formatBytes(updateRelease.apkSizeBytes)
+        AlertDialog(
+            onDismissRequest = {
+                if (!upd.downloading) viewModel.dismissUpdateDialog(neverRemind = false)
+            },
+            title = { Text("发现新版本 ${updateRelease.tagName}") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = buildString {
+                            append("当前 v${BuildConfig.VERSION_NAME} → 最新 v${updateRelease.versionName}")
+                            if (sizeText.isNotBlank()) append(" · $sizeText")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = updateRelease.notes.ifBlank { "包含功能优化与问题修复。" },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (upd.downloading) {
+                        val hasTotal = upd.totalBytes > 0L
+                        val progress = if (hasTotal) (upd.downloadedBytes.toFloat() / upd.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                        if (hasTotal) {
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        val pct = if (hasTotal) " (${(progress * 100).toInt()}%)" else ""
+                        Text(
+                            text = "正在下载安装包… ${AppUpdater.formatBytes(upd.downloadedBytes)}" +
+                                (if (hasTotal) " / ${AppUpdater.formatBytes(upd.totalBytes)}" else "") + pct,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (readyFile != null) {
+                        Text(
+                            text = "安装包已下载完成并通过校验，点击下方「立即安装」即可覆盖更新，课表与数据会保留。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (!upd.error.isNullOrBlank()) {
+                        Text(
+                            text = upd.error,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { openExternalUrl(updateRelease.htmlUrl) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("在浏览器打开 GitHub 下载页", style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (!upd.downloading) {
+                        if (!upd.autoRemindMuted) {
+                            OutlinedButton(
+                                onClick = { viewModel.dismissUpdateDialog(neverRemind = true) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("不再提醒", style = MaterialTheme.typography.labelMedium)
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { viewModel.restoreAutoUpdateReminders() },
+                                modifier = Modifier.align(Alignment.End),
+                            ) {
+                                Text("恢复自动更新提醒", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    upd.downloading -> TextButton(onClick = { viewModel.cancelUpdateDownload() }) { Text("取消下载") }
+                    readyFile != null -> TextButton(onClick = { launchApkInstall(readyFile) }) { Text("立即安装") }
+                    updateRelease.apkUrl != null -> TextButton(onClick = {
+                        viewModel.startUpdateDownload { file -> launchApkInstall(file) }
+                    }) { Text("一键更新") }
+                    else -> TextButton(onClick = { openExternalUrl(updateRelease.htmlUrl) }) { Text("前往下载") }
+                }
+            },
+            dismissButton = {
+                if (!upd.downloading) {
+                    TextButton(onClick = { viewModel.dismissUpdateDialog(neverRemind = false) }) { Text("稍后再说") }
+                }
+            },
+        )
+    }
+
     state.semesterSwitch?.takeIf { canReview }?.let { plan ->
         val later = { viewModel.deferSemester(plan) }
         var start by rememberSaveable(plan.deferKey, plan.suggested) { mutableStateOf(plan.suggested.orEmpty()) }

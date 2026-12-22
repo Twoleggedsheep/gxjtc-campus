@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.campus.schedule.core.AppData
+import com.campus.schedule.core.AppReleaseInfo
+import com.campus.schedule.core.AppUpdater
 import com.campus.schedule.core.CampusBackup
 import com.campus.schedule.core.CampusDate
 import com.campus.schedule.core.CampusExtras
@@ -33,6 +35,7 @@ import com.campus.schedule.core.SemesterDecision
 import com.campus.schedule.core.SemesterRules
 import com.campus.schedule.core.SemesterSwitch
 import com.campus.schedule.core.SafeJson
+import com.campus.schedule.core.UpdateCheckResult
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,19 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicBoolean
+
+data class AppUpdateState(
+    val checking: Boolean = false,
+    val available: AppReleaseInfo? = null,
+    val showDialog: Boolean = false,
+    val isManualDialog: Boolean = false,
+    val autoRemindMuted: Boolean = false,
+    val downloading: Boolean = false,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val readyApkPath: String? = null,
+    val error: String? = null,
+)
 
 data class CampusUiState(
     val data: AppData,
@@ -59,6 +75,7 @@ data class CampusUiState(
     val review: ScheduleReview? = null,
     val semesterSwitch: SemesterSwitch? = null,
     val fresh: Set<String> = emptySet(),
+    val update: AppUpdateState = AppUpdateState(),
     val toastMessage: String? = null,
 ) {
     val activeTable: TableCompat
@@ -97,8 +114,11 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
     private val dataFile = File(application.filesDir, "campus_data.json")
     private val extrasFile = File(application.filesDir, "campus_extras.json")
     private val prefs = application.getSharedPreferences("campus_portal_prefs", Context.MODE_PRIVATE)
+    private val updatePrefs = application.getSharedPreferences("campus_update_prefs", Context.MODE_PRIVATE)
     @Volatile private var generation = 0
     private var syncJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
     private val fetchRunning = AtomicBoolean(false)
     private var lastWeatherMs = -1800000L
     private var lastAutoFetchEpochMs: Long = -300000L
@@ -125,6 +145,9 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
                 selectedWeek = displayWeek,
                 today = today,
                 lastSyncLabel = prefs.getString("last_sync_label", null),
+                update = AppUpdateState(
+                    autoRemindMuted = updatePrefs.getBoolean("auto_remind_muted", false),
+                ),
             )
         )
         state = _state.asStateFlow()
@@ -134,6 +157,168 @@ class CampusViewModel(application: Application) : AndroidViewModel(application) 
             val info = CampusWeather.fetchNanningWeather()
             if (info != null) {
                 _state.value = _state.value.copy(weather = info)
+            }
+        }
+        // 启动时按 12 小时节流静默检查 GitHub 最新版本（失败不打扰）
+        checkAppUpdate(manual = false)
+    }
+
+    /** 检查 GitHub 最新正式版本；自动检查按 12 小时节流且尊重「不再提醒」，手动检查立即触发。 */
+    fun checkAppUpdate(manual: Boolean) {
+        val curUpdate = _state.value.update
+        if (curUpdate.checking || curUpdate.downloading) return
+        val nowMs = System.currentTimeMillis()
+        if (!manual) {
+            if (updatePrefs.getBoolean("auto_remind_muted", false)) return
+            val lastCheck = updatePrefs.getLong("last_check_ms", 0L)
+            if (nowMs - lastCheck < 12L * 3600_000L) return
+        }
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch {
+            _state.update { it.copy(update = it.update.copy(checking = true, error = null)) }
+            when (val res = AppUpdater.checkLatestRelease(BuildConfig.VERSION_NAME)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    val release = res.release
+                    updatePrefs.edit().putLong("last_check_ms", System.currentTimeMillis()).apply()
+                    val muted = updatePrefs.getBoolean("auto_remind_muted", false)
+                    val todayKey = "${release.tagName}/${CampusDate.today().format()}"
+                    val deferredToday = updatePrefs.getString("deferred_tag_day", null) == todayKey
+                    val shouldPopup = manual || (!muted && !deferredToday)
+                    _state.update { st ->
+                        val sameRelease = st.update.available?.tagName == release.tagName
+                        st.copy(
+                            update = st.update.copy(
+                                checking = false,
+                                available = release,
+                                showDialog = shouldPopup,
+                                isManualDialog = manual,
+                                autoRemindMuted = muted,
+                                readyApkPath = if (sameRelease) st.update.readyApkPath else null,
+                                error = null,
+                            )
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    updatePrefs.edit().putLong("last_check_ms", System.currentTimeMillis()).apply()
+                    val muted = updatePrefs.getBoolean("auto_remind_muted", false)
+                    _state.update { st ->
+                        st.copy(
+                            update = AppUpdateState(autoRemindMuted = muted),
+                            toastMessage = if (manual) "已是最新版本（v${BuildConfig.VERSION_NAME}）" else st.toastMessage,
+                        )
+                    }
+                }
+                is UpdateCheckResult.Failed -> {
+                    _state.update { st ->
+                        st.copy(
+                            update = st.update.copy(checking = false),
+                            toastMessage = if (manual) res.message else st.toastMessage,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (_state.value.update.available != null) {
+            _state.update { it.copy(update = it.update.copy(showDialog = true, isManualDialog = true, error = null)) }
+        }
+    }
+
+    fun dismissUpdateDialog(neverRemind: Boolean = false) {
+        updateDownloadJob?.cancel()
+        val rel = _state.value.update.available
+        val editor = updatePrefs.edit()
+        if (neverRemind) {
+            editor.putBoolean("auto_remind_muted", true)
+        } else if (rel != null) {
+            editor.putString("deferred_tag_day", "${rel.tagName}/${CampusDate.today().format()}")
+        }
+        editor.apply()
+        _state.update { st ->
+            st.copy(
+                update = st.update.copy(
+                    showDialog = false,
+                    downloading = false,
+                    autoRemindMuted = if (neverRemind) true else st.update.autoRemindMuted,
+                    error = null,
+                ),
+                toastMessage = if (neverRemind) "已关闭自动更新提醒，随时可在设置中手动检查" else st.toastMessage,
+            )
+        }
+    }
+
+    fun restoreAutoUpdateReminders() {
+        updatePrefs.edit().putBoolean("auto_remind_muted", false).remove("deferred_tag_day").apply()
+        _state.update { st ->
+            st.copy(
+                update = st.update.copy(autoRemindMuted = false),
+                toastMessage = "已恢复新版本自动提醒",
+            )
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        _state.update { st ->
+            st.copy(update = st.update.copy(downloading = false, error = null))
+        }
+    }
+
+    fun startUpdateDownload(onReadyToInstall: (File) -> Unit) {
+        val rel = _state.value.update.available ?: return
+        if (_state.value.update.downloading) return
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _state.update { st ->
+                st.copy(
+                    update = st.update.copy(
+                        downloading = true,
+                        downloadedBytes = 0L,
+                        totalBytes = rel.apkSizeBytes,
+                        error = null,
+                    )
+                )
+            }
+            val result = AppUpdater.downloadApk(
+                context = getApplication(),
+                release = rel,
+                currentVersion = BuildConfig.VERSION_NAME,
+                onProgress = { downloaded, total ->
+                    _state.update { st ->
+                        st.copy(
+                            update = st.update.copy(
+                                downloadedBytes = downloaded,
+                                totalBytes = total,
+                            )
+                        )
+                    }
+                },
+            )
+            result.onSuccess { apkFile ->
+                _state.update { st ->
+                    st.copy(
+                        update = st.update.copy(
+                            downloading = false,
+                            downloadedBytes = apkFile.length(),
+                            totalBytes = apkFile.length(),
+                            readyApkPath = apkFile.absolutePath,
+                            error = null,
+                        )
+                    )
+                }
+                onReadyToInstall(apkFile)
+            }.onFailure { err ->
+                _state.update { st ->
+                    st.copy(
+                        update = st.update.copy(
+                            downloading = false,
+                            error = err.message ?: "下载失败，请稍后重试或用浏览器下载",
+                        )
+                    )
+                }
             }
         }
     }

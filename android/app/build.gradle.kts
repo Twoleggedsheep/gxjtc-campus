@@ -12,8 +12,8 @@ android {
         applicationId = "com.campus.schedule"
         minSdk = 26
         targetSdk = 34
-        versionCode = 26
-        versionName = "3.5.0"
+        versionCode = 27
+        versionName = "3.6.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")

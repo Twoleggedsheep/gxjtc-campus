@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,6 +69,7 @@ fun CampusSettingsView(
     onPinNextClassWidget: () -> Unit,
     onRecordPowerManual: (Float, String, String) -> Unit,
     onClearCookies: () -> Unit,
+    onCheckUpdate: () -> Unit,
 ) {
     var pickTable by remember { mutableStateOf(false) }
     var showPowerDialog by remember { mutableStateOf(false) }
@@ -302,6 +304,20 @@ fun CampusSettingsView(
                     title = "退出并清除校园数据",
                     subtitle = "清除成绩、宿舍和流程缓存，保留课表和待办",
                     onClick = onClearCookies,
+                )
+                SettingsRowCard(
+                    icon = Icons.Default.SystemUpdate,
+                    title = when {
+                        state.update.checking -> "正在检查 GitHub 最新版本..."
+                        state.update.available != null -> "发现新版本 ${state.update.available.tagName}"
+                        else -> "检查应用更新"
+                    },
+                    subtitle = when {
+                        state.update.available != null -> "当前 v${BuildConfig.VERSION_NAME} · 点此一键下载更新"
+                        state.update.autoRemindMuted -> "当前 v${BuildConfig.VERSION_NAME} · 自动提醒已关闭，点此手动检查"
+                        else -> "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub 检查最新版"
+                    },
+                    onClick = { if (!state.update.checking) onCheckUpdate() },
                 )
                 Text(
                     text = "Campus v${BuildConfig.VERSION_NAME} · 广西交职院 · 校园版",
