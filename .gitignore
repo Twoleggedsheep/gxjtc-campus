@@ -1,0 +1,7 @@
+/target
+/dist/*.apk
+/android/*.jks
+/android/.gradle/
+/android/.kotlin/
+/android/app/build/
+/android/local.properties

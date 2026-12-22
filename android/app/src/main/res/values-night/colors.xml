@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- MIUI 14 OLED 暗黑微透明小组件配色 -->
+    <color name="widget_bg">#DE0B111D</color>
+    <color name="widget_surface">#E6172033</color>
+    <color name="widget_header_bg">#E6131C2E</color>
+    <color name="widget_text_primary">#F8FAFC</color>
+    <color name="widget_text_secondary">#94A3B8</color>
+    <color name="widget_accent">#60A5FA</color>
+    <color name="widget_divider">#40334155</color>
+    <color name="widget_pill_bg">#D91E3A8A</color>
+    <color name="widget_pill_text">#BFDBFE</color>
+    <color name="widget_today_col">#1C3B82F6</color>
+
+    <!-- 8 套课程卡片背景与文字色（深色 OLED） -->
+    <color name="widget_card_bg_0">#1E3A8A</color>
+    <color name="widget_card_fg_0">#DBEAFE</color>
+    <color name="widget_card_bg_1">#065F46</color>
+    <color name="widget_card_fg_1">#D1FAE5</color>
+    <color name="widget_card_bg_2">#78350F</color>
+    <color name="widget_card_fg_2">#FEF3C7</color>
+    <color name="widget_card_bg_3">#831843</color>
+    <color name="widget_card_fg_3">#FCE7F3</color>
+    <color name="widget_card_bg_4">#4C1D95</color>
+    <color name="widget_card_fg_4">#EDE9FE</color>
+    <color name="widget_card_bg_5">#164E63</color>
+    <color name="widget_card_fg_5">#CFFAFE</color>
+    <color name="widget_card_bg_6">#7C2D12</color>
+    <color name="widget_card_fg_6">#FFEDD5</color>
+    <color name="widget_card_bg_7">#312E81</color>
+    <color name="widget_card_fg_7">#E0E7FF</color>
+</resources>

@@ -1,0 +1,19 @@
+[package]
+name = "campus"
+version = "0.1.0"
+edition = "2024"
+description = "Campus：纯课表核心工具（兼容 WakeUp 6.4.0 课表数据与备份格式）"
+
+[[bin]]
+name = "Campus"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[target.x86_64-pc-windows-gnu]
+linker = "C:/msys64/ucrt64/bin/gcc.exe"
+
+[target.x86_64-pc-windows-msvc]
+linker = "C:/msys64/ucrt64/bin/gcc.exe"

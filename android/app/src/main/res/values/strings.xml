@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Campus</string>
+    <string name="widget_today_label">Campus 今日课表</string>
+    <string name="widget_today_desc">展示今日全部课程与上下课时间</string>
+    <string name="widget_week_label">Campus 本周课表</string>
+    <string name="widget_week_desc">展示整周课表格子，支持桌面直接切周</string>
+    <string name="widget_next_label">Campus 下一节</string>
+    <string name="widget_next_desc">展示上下课时间与教室，拉高组件可看倒计时</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- MIUI 14 通透微透明浅色小组件配色 -->
+    <color name="widget_bg">#EBFFFFFF</color>
+    <color name="widget_surface">#F5F8FAFC</color>
+    <color name="widget_header_bg">#E6EFF6FF</color>
+    <color name="widget_text_primary">#0F172A</color>
+    <color name="widget_text_secondary">#475569</color>
+    <color name="widget_accent">#2563EB</color>
+    <color name="widget_divider">#40CBD5E1</color>
+    <color name="widget_pill_bg">#E6DBEAFE</color>
+    <color name="widget_pill_text">#1D4ED8</color>
+    <color name="widget_today_col">#122563EB</color>
+
+    <!-- 8 套课程卡片背景与文字色（浅色） -->
+    <color name="widget_card_bg_0">#DBEAFE</color>
+    <color name="widget_card_fg_0">#1E3A8A</color>
+    <color name="widget_card_bg_1">#D1FAE5</color>
+    <color name="widget_card_fg_1">#065F46</color>
+    <color name="widget_card_bg_2">#FEF3C7</color>
+    <color name="widget_card_fg_2">#92400E</color>
+    <color name="widget_card_bg_3">#FCE7F3</color>
+    <color name="widget_card_fg_3">#9D174D</color>
+    <color name="widget_card_bg_4">#EDE9FE</color>
+    <color name="widget_card_fg_4">#5B21B6</color>
+    <color name="widget_card_bg_5">#CFFAFE</color>
+    <color name="widget_card_fg_5">#155E75</color>
+    <color name="widget_card_bg_6">#FFEDD5</color>
+    <color name="widget_card_fg_6">#9A3412</color>
+    <color name="widget_card_bg_7">#E0E7FF</color>
+    <color name="widget_card_fg_7">#3730A3</color>
+</resources>
